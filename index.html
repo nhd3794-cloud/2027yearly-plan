@@ -259,6 +259,9 @@ button.t:hover{text-decoration:underline;text-underline-offset:3px}
 .evl li.done .t{color:var(--sub);text-decoration:line-through}
 .evl li.c-hol .t{color:var(--sun)}
 .evl li.fx .sw{margin-left:25px}
+.evl li.evd{cursor:grab;touch-action:none}
+.evl li.evd.drag{opacity:.35}
+@media(pointer:coarse){.evl li.evd{touch-action:auto}}
 .plist{list-style:none;margin:0;padding:0}
 textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:none;padding:10px;font-size:15px;resize:vertical;min-height:96px}
 .pform{margin-top:4px}
@@ -580,11 +583,37 @@ const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } 
 // 저장: 이 기기(localStorage)에 바로 저장하고, Firebase에 로그인돼 있으면 sync.js가 서버에도 올림
 function save(){ saveLocal(); window.YC?.onSave?.(); }
 const emptyState = () => ({sample:false, events:[], todos:{}, memos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:S?.cats || {}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[], mode:S?.mode, mgOpen:S?.mgOpen});
+// 일정 순서: 직접 바꾸기 전엔 시간 있는 것(이른 시간 순) → 추가한 순.
+// 패널에서 끌어서 바꾸면 pr(우선순위) 값이 생기고, 그때부터는 pr 순서를 따름
+const tk = e => e.time ? +e.time.slice(0,2) * 60 + +e.time.slice(3) : 1440;
+const defCmp = (a, b) => tk(a) - tk(b) || (a.seq ?? 0) - (b.seq ?? 0);
+const evCmp = (a, b) => (a.pr != null && b.pr != null) ? a.pr - b.pr : defCmp(a, b);
+const manualOrder = () => S.events.some(e => e.pr != null);
+// 순서를 바꾼 적이 있으면 새 일정에도 pr을 줌: 같은 날짜에 겹치는 일정 사이에서 기본 규칙대로 자리 찾기
+function placePr(ev){
+  const ov = S.events.filter(x => x !== ev && x.pr != null && x.start <= ev.end && x.end >= ev.start).sort((a, b) => a.pr - b.pr);
+  const maxAll = Math.max(0, ...S.events.filter(x => x.pr != null).map(x => x.pr));
+  const i = ov.findIndex(o => defCmp(ev, o) < 0);
+  if (i < 0){ ev.pr = maxAll + 1000; return; }
+  const lo = i > 0 ? ov[i-1].pr : ov[i].pr - 1000;
+  ev.pr = (lo + ov[i].pr) / 2;
+}
+// 한 날짜 안에서 순서를 바꾸면, 그 일정들이 갖고 있던 pr 자리를 새 순서대로 다시 나눠 줌
+function reorderDay(ids){
+  if (!S.events.every(e => e.pr != null)){ [...S.events].sort(evCmp).forEach((e, i) => e.pr = (i + 1) * 1000); }
+  const evs = ids.map(id => S.events.find(e => e.id === id)).filter(Boolean);
+  const slots = evs.map(e => e.pr).sort((a, b) => a - b);
+  evs.forEach((e, i) => e.pr = slots[i]);
+  save(); render();
+}
 // 예전 버전 데이터나 다른 기기 데이터도 빠진 항목을 채워서 읽음
 function normalize(){
   for (const [k, v] of Object.entries({events:[], todos:{}, memos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:{}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[]}))
     if (S[k] == null) S[k] = typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v;
   // 예전 방식(일정에 D-day 체크)으로 저장된 것은 D-day 목록으로 옮김
+  S.events.forEach((e, i) => { if (e.seq == null) e.seq = i + 1; });
+  S.evSeq = Math.max(S.evSeq || 0, ...S.events.map(e => e.seq));
+  if (manualOrder()) S.events.filter(e => e.pr == null).forEach(placePr);
   S.events.forEach(e => { if (e.dday){ S.ddays.push({id:uid(), title:e.title, date:e.start, type:'down'}); delete e.dday; } });
 }
 load();
@@ -631,6 +660,7 @@ let lastToday = todayKey();
 // 필터: 아무것도 안 고르면 전부, 고르면 고른 것만 보여줌 (여러 개 선택 가능)
 const shown = e => !S.only?.length || S.only.includes(e.hol ? 'hol' : e.bday ? 'bday' : e.color);
 function pri(e){ return e.hol ? 0 : e.bday ? 1 : 2; }
+// 공휴일 → 생일 → 일정(순서대로) 먼저 윗줄을 차지
 function lay(days){
   const a = days[0], z = days[days.length-1], idx = {};
   days.forEach((d,i) => idx[d] = i);
@@ -638,13 +668,16 @@ function lay(days){
     const s = e.start < a ? a : e.start, t = e.end > z ? z : e.end;
     return {e, s:idx[s], t:idx[t], cl:e.start < a, cr:e.end > z};
   }).filter(g => g.s !== undefined && g.t !== undefined)
-    .sort((p,q) => p.s - q.s || pri(p.e) - pri(q.e) || (q.t - q.s) - (p.t - p.s));
-  const ends = [];
-  for (const g of segs){ let l = 0; while (ends[l] !== undefined && ends[l] >= g.s) l++; ends[l] = g.t; g.l = l; }
-  return {segs, lanes:ends.length};
+    .sort((p,q) => pri(p.e) - pri(q.e) || (pri(p.e) < 2 ? p.s - q.s : evCmp(p.e, q.e)) || p.s - q.s);
+  const lanes = [];
+  for (const g of segs){
+    let l = 0;
+    while (lanes[l] && lanes[l].some(([s, t]) => g.s <= t && g.t >= s)) l++;
+    (lanes[l] = lanes[l] || []).push([g.s, g.t]); g.l = l;
+  }
+  return {segs, lanes:lanes.length};
 }
-const evOn = k => S.events.filter(e => e.start <= k && e.end >= k)
-  .sort((a,b) => (a.time||'').localeCompare(b.time||'') || a.start.localeCompare(b.start));
+const evOn = k => S.events.filter(e => e.start <= k && e.end >= k).sort(evCmp);
 const range = e => e.start === e.end ? md(e.start) : `${md(e.start)}–${md(e.end)}`;
 const tipOf = e => `${e.title} (${range(e)}${e.time?' '+e.time:''})${e.hol?' · Holiday':e.bday?' · Birthday':' · '+catName(e.color)}`;
 const barHtml = (g, col0, showTime) => `<button class="bar c-${g.e.color}${g.e.done?' done':''}${g.cl?' cl':''}${g.cr?' cr':''}" ${g.e.hol||g.e.bday?`data-hol="${g.e.start}"`:`data-ev="${g.e.id}"`} style="grid-column:${g.s+col0}/${g.t+col0+1};grid-row:${g.l+2}" title="${esc(tipOf(g.e))}">${showTime&&g.e.time&&!g.cl?`<small>${g.e.time}</small>`:''}${esc(g.e.title)}</button>`;
@@ -661,7 +694,7 @@ function renderYear(){
   for (let m = 1; m <= 12; m++){
     const n = new Date(Y, m, 0).getDate(), days = [];
     for (let d = 1; d <= n; d++) days.push(`${Y}-${pad(m)}-${pad(d)}`);
-    const {segs, lanes} = lay(days), L = Math.max(2, lanes);
+    const {segs} = lay(days), L = 3;  // 연간 화면은 칸 높이 고정: 3줄까지만, 나머지는 패널에서
     h += `<div class="mrow" style="grid-template-rows:21px repeat(${L},16px) 5px"><button class="mlab" data-m="${m}" title="Zoom into ${MON[m-1]}"><b>${MON[m-1].slice(0,3)}</b><span>${pad(m)}</span></button>`;
     for (let d = 1; d <= 31; d++){
       if (d > n){ h += `<div class="cell void" style="grid-column:${d+1}"></div>`; continue; }
@@ -669,7 +702,7 @@ function renderYear(){
       const w = dt.getDay(), wl = gOpen ? {0:'일',1:'월',3:'수'}[w] : '일월화수목금토'[w];
       h += `<div class="cell ${cellCls(k,dt)}${w===1?' mon':''}" data-date="${k}" style="grid-column:${d+1}${moodStyle(k)}"${memo?` title="${esc(memo)}"`:''}><div class="dn"><b>${d}</b>${wl?`<i>${wl}</i>`:''}</div>${memo?'<span class="dot"></span>':''}</div>`;
     }
-    h += segs.map(g => barHtml(g, 2, false)).join('');
+    h += segs.filter(g => g.l < L).map(g => barHtml(g, 2, false)).join('');
     if (gOpen) h += `<div class="gcell"><textarea data-mg="${m}" placeholder="Goal for ${MON[m-1].slice(0,3)}" aria-label="${MON[m-1]} goal">${esc(S.mgoals[m] || '')}</textarea></div>`;
     h += `</div>`;
   }
@@ -770,7 +803,7 @@ function renderPanel(){
   $('pMoodL').textContent = mo >= 0 ? MOODS[mo].name : '';
   const hs = fixedOn(k).map(e => `<li class="fx c-${e.color}"><span class="sw"></span><span class="t">${esc(e.title)}</span><span class="r">${e.hol ? 'Holiday' : 'Birthday · ' + e.note}</span></li>`)
     .concat(ddOn(k).map(d => `<li class="fx c-dd"><span class="sw"></span><button class="t" data-ddedit="${d.id}">${esc(d.title)}</button><span class="r">D-day · ${ddLabel(d)}</span></li>`));
-  const es = evOn(k).map(e => `<li class="c-${e.color}${e.done?' done':''}"><input type="checkbox" data-evdone="${e.id}"${e.done?' checked':''} aria-label="Event done"><span class="sw" title="${esc(catName(e.color))}"></span><button class="t" data-ev="${e.id}">${esc(e.title)}</button><span class="r">${e.time?e.time+' · ':''}${range(e)}</span></li>`);
+  const es = evOn(k).map(e => `<li class="evd c-${e.color}${e.done?' done':''}" data-eid="${e.id}" title="Drag to reorder"><input type="checkbox" data-evdone="${e.id}"${e.done?' checked':''} aria-label="Event done"><span class="sw" title="${esc(catName(e.color))}"></span><button class="t" data-ev="${e.id}">${esc(e.title)}</button><span class="r">${e.time?e.time+' · ':''}${range(e)}</span></li>`);
   $('pEv').innerHTML = hs.length + es.length ? hs.join('') + es.join('') : `<li class="empty">No events</li>`;
   const ts = getTodos(k);
   $('pTodos').innerHTML = ts.length ? ts.map(t => todoLi(k, t)).join('') : `<li class="empty" style="padding:4px 0">No to-dos yet</li>`;
@@ -830,7 +863,12 @@ $('ef').addEventListener('submit', e => {
   const title = $('efName').value.trim(); if (!title) return;
   let s = $('efS').value, t = $('efE').value || s; if (t < s) [s, t] = [t, s];
   const data = {title, start:s, end:t, color:pickColor, done:$('efDone').checked, time:getTime()};
-  if (editing) Object.assign(editing, data); else S.events.push({id:uid(), ...data});
+  if (editing) Object.assign(editing, data);
+  else {
+    const ev = {id:uid(), seq:(S.evSeq = (S.evSeq || 0) + 1), ...data};
+    S.events.push(ev);
+    if (manualOrder()) placePr(ev);
+  }
   save(); closeForm();
 });
 
@@ -954,7 +992,7 @@ document.addEventListener('click', e => {
   if (f){ const c = f.dataset.f, sel = S.only || []; S.only = sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c]; save(); render(); return; }
   if (e.target.id === 'fAll'){ S.only = []; save(); render(); return; }
   if (e.target.id === 'carryBtn'){ const T = todayKey(); pastUndone().forEach(([k, id]) => moveTodo(k, id, T)); render(); return; }
-  const pe = e.target.closest('#pEv [data-ev]');
+  const pe = !ddNoClick && e.target.closest('#pEv [data-ev]');
   if (pe){ const ev = S.events.find(v => v.id === pe.dataset.ev); if (ev) openForm(ev); return; }
   if (e.target.id === 'clr'){
     if (e.target.dataset.armed){ S = emptyState(); save(); openDay = null; render(); }
@@ -1016,6 +1054,7 @@ function sortable(box, sel, attr, key){
 }
 sortable($('dds'), '.dchip[data-dd]', 'dd', 'ddays');
 sortable($('gList'), 'li[data-gid]', 'gid', 'goals');
+sortable($('pEv'), 'li[data-eid]', 'eid', reorderDay);
 document.addEventListener('pointermove', e => {
   if (!sd) return;
   if (!sd.moved && Math.hypot(e.clientX - sd.x, e.clientY - sd.y) > 6){ sd.moved = true; sd.c.classList.add('drag'); document.body.classList.add('tdragging'); }
@@ -1030,6 +1069,7 @@ document.addEventListener('pointerup', () => {
   if (!sd) return;
   if (sd.moved){
     const ids = [...sd.box.querySelectorAll(sd.sel)].map(x => x.dataset[sd.attr]);
+    if (typeof sd.key === 'function'){ sd.c.classList.remove('drag'); document.body.classList.remove('tdragging'); ddNoClick = true; setTimeout(() => ddNoClick = false, 0); const f = sd.key; sd = null; f(ids); return; }
     S[sd.key] = ids.map(id => S[sd.key].find(d => d.id === id)).filter(Boolean);
     sd.c.classList.remove('drag'); document.body.classList.remove('tdragging');
     ddNoClick = true; setTimeout(() => ddNoClick = false, 0); save(); renderBand();
