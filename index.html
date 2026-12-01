@@ -1299,7 +1299,7 @@ const widgetData = () => {
   return {days};
 };
 // 위젯에서 누른 체크 반영: 키 모양은 c_YYYYMMDD_할일id
-function applyChecks(checks){
+function applyChecks(checks, quiet){
   let changed = false;
   for (const [ck, v] of Object.entries(checks)){
     const m = /^c_(\d{4})(\d{2})(\d{2})_(.+)$/.exec(ck); if (!m) continue;
@@ -1308,7 +1308,9 @@ function applyChecks(checks){
     if (t){ t.done = !!v; changed = true; continue; }
     if (S.rtodos.some(r => r.id === id)){ const mm = S.rdone[id] = S.rdone[id] || {}; if (v) mm[k] = 1; else delete mm[k]; changed = true; }
   }
-  save(); if (changed) render();
+  // quiet: 저장 중간에 부르는 경우라 이 기기에만 저장 (서버 저장은 이어서 함)
+  if (quiet) saveLocal(); else save();
+  if (changed) render();
 }
 const newKey = () => { const a = new Uint8Array(20); crypto.getRandomValues(a); return Array.from(a, b => (b % 36).toString(36)).join(''); };
 const wgMsg = (t, cls) => { $('wgMsg').textContent = t; $('wgMsg').className = 'bkmsg ' + (cls || ''); };

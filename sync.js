@@ -36,15 +36,25 @@ async function start(){
 
   async function push(){
     timer = null;
-    const json = JSON.stringify(YC.getState());
-    lastPushed = json;
     try {
+      // 위젯에서 체크해 둔 게 있으면 먼저 달력에 반영한 뒤 저장 (그래야 덮어써서 사라지지 않음)
+      await pullWidgetChecks();
+      const json = JSON.stringify(YC.getState());
+      lastPushed = json;
       await F.setDoc(ref, { json, updatedAt: F.serverTimestamp() });
       await pushWidget();
       if (!timer) YC.setSync('synced', auth.currentUser?.email);
     } catch (e) {
       YC.setSync('error', e.code || e.message);
     }
+  }
+
+  async function pullWidgetChecks(){
+    const key = YC.getState().widgetKey;
+    if (!key) return;
+    const snap = await F.getDoc(F.doc(db, 'widgets', key));
+    const checks = snap.exists() ? (snap.data().checks || {}) : {};
+    if (Object.keys(checks).length) YC.applyChecks(checks, true);
   }
 
   // 위젯 문서: 앞으로 14일치 To-do + 위젯에서 누른 체크(checks)는 비움
@@ -101,7 +111,7 @@ async function start(){
       ready = true;
       YC.setSync('synced', user.email);
       // 사이트를 열 때마다 위젯의 14일치를 오늘 기준으로 새로 채움
-      if (first){ first = false; pushWidget().catch(() => {}); }
+      if (first){ first = false; push(); }
     }, e => YC.setSync('error', e.code || e.message));
   });
 }
