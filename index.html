@@ -889,7 +889,9 @@ document.addEventListener('pointerup', () => {
   if (!drag) return;
   const [a, b] = [drag.a, drag.b].sort(); drag = null;
   document.body.classList.remove('dragging'); markSel();
-  if (a === b) openPanel(a); else openForm({start:a, end:b});
+  // 같은 날짜를 한 번 더 누르면 패널 닫기
+  if (a === b){ if (openDay === a){ openDay = null; render(); } else openPanel(a); }
+  else openForm({start:a, end:b});
 });
 document.addEventListener('pointercancel', () => {
   if (td){ td.li.classList.remove('drag'); document.body.classList.remove('tdragging'); setDrop(null); td = null; render(); }
