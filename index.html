@@ -276,6 +276,8 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
 .dlg label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--sub)}
 .dlg input[type=text],.dlg input[type=date],.dlg input[type=time]{border:1px solid var(--line2);border-radius:4px;background:none;padding:9px 10px;font-size:16px;color:var(--ink)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tsel{display:flex;align-items:center;gap:6px}
+.tsel select{border:1px solid var(--line2);border-radius:4px;background:var(--bg);color:var(--ink);padding:9px 10px;font:inherit;font-size:16px;min-width:120px}
 .lbl2{font-size:12.5px;color:var(--sub);margin:0 0 6px}
 .cols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .cc{display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -419,7 +421,7 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
 </div>
 
 <div class="ov" id="ov4">
-  <form class="dlg" id="df">
+  <form class="dlg" id="df" novalidate>
     <h3 id="dfH">New D-day</h3>
     <label>Title<input type="text" id="dfT" required autocomplete="off"></label>
     <label style="max-width:50%">Date<input type="date" id="dfD" required></label>
@@ -449,7 +451,7 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
 </div>
 
 <div class="ov" id="ov2">
-  <form class="dlg" id="rf">
+  <form class="dlg" id="rf" novalidate>
     <h3 id="rfH">Repeating to-do</h3>
     <label>To-do<input type="text" id="rfText" required autocomplete="off"></label>
     <div class="two">
@@ -473,14 +475,17 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
 </div>
 
 <div class="ov" id="ov">
-  <form class="dlg" id="ef">
+  <form class="dlg" id="ef" novalidate>
     <h3 id="efH">New event</h3>
     <label>Title<input type="text" id="efName" required autocomplete="off"></label>
     <div class="two">
       <label>Start<input type="date" id="efS" required></label>
       <label>End<input type="date" id="efE" required></label>
     </div>
-    <label style="max-width:50%">Time (optional)<input type="time" id="efT"></label>
+    <div>
+      <p class="lbl2">Time (optional)</p>
+      <div class="tsel"><select id="efHr" aria-label="Hour"></select><span>:</span><select id="efMin" aria-label="Minute"></select></div>
+    </div>
     <div>
       <p class="lbl2">Category · tap a name to rename it</p>
       <div class="cols" id="efC"></div>
@@ -781,13 +786,21 @@ function render(){
 const renderGrid = () => { view.type === 'year' ? renderYear() : renderMonth(); };
 function openPanel(k){ openDay = k; render(); }
 
+// 시간 고르기: 시(없음/오전·오후 1~12시) + 분(5분 단위). 저장은 24시간 "HH:MM"
+const HOURS = [['', 'No time'], ...Array.from({length:24}, (_, h) => [pad(h), `${h < 12 ? 'AM' : 'PM'} ${h % 12 || 12}`])];
+$('efHr').innerHTML = HOURS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+const fillMin = extra => { const ms = Array.from({length:12}, (_, i) => pad(i * 5)); if (extra && !ms.includes(extra)) ms.push(extra), ms.sort(); $('efMin').innerHTML = ms.map(m => `<option value="${m}">${m}</option>`).join(''); };
+function setTime(t){ const [h, m] = t ? t.split(':') : ['', '00']; fillMin(m); $('efHr').value = h; $('efMin').value = m; $('efMin').disabled = !h; }
+const getTime = () => $('efHr').value ? `${$('efHr').value}:${$('efMin').value}` : '';
+$('efHr').addEventListener('change', () => { $('efMin').disabled = !$('efHr').value; });
+
 // 일정 입력창
 let editing = null, pickColor = 'blue';
 function openForm(ev){
   editing = ev.id ? ev : null;
   $('efH').textContent = editing ? 'Edit event' : 'New event';
   $('efName').value = ev.title || '';
-  $('efS').value = ev.start; $('efE').value = ev.end; $('efT').value = ev.time || '';
+  $('efS').value = ev.start; $('efE').value = ev.end; setTime(ev.time || '');
   $('efDone').checked = !!ev.done;
   $('efDel').style.visibility = editing ? 'visible' : 'hidden';
   pickColor = ev.color || 'blue';
@@ -816,7 +829,7 @@ $('ef').addEventListener('submit', e => {
   e.preventDefault();
   const title = $('efName').value.trim(); if (!title) return;
   let s = $('efS').value, t = $('efE').value || s; if (t < s) [s, t] = [t, s];
-  const data = {title, start:s, end:t, color:pickColor, done:$('efDone').checked, time:$('efT').value || ''};
+  const data = {title, start:s, end:t, color:pickColor, done:$('efDone').checked, time:getTime()};
   if (editing) Object.assign(editing, data); else S.events.push({id:uid(), ...data});
   save(); closeForm();
 });
