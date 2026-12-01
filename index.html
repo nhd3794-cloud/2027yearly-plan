@@ -1320,13 +1320,14 @@ function paintWidget(){
     ? `<p class="dcinfo" style="margin:0">Sign in with Google first. The widget reads your to-dos through a private link.</p>`
     : !key
     ? `<button type="button" id="wgNew"><b>Create widget link</b><span>A private link that shows only your to-do lists for the next 14 days</span></button>`
-    : `<button type="button" id="wgDown"><b>Download widget file</b><span>today-todo.jsx · put it in Übersicht's widgets folder</span></button>
-       <button type="button" id="wgCopy"><b>Copy widget code</b><span>Use this if the download doesn't start</span></button>
+    : `<button type="button" id="wgDown"><b>Mac · Download widget file</b><span>today-todo.jsx · put it in Übersicht's widgets folder</span></button>
+       <button type="button" id="wgCopy"><b>Mac · Copy widget code</b><span>Use this if the download doesn't start</span></button>
+       <button type="button" id="wgIos"><b>iPhone / iPad · Copy widget code</b><span>Paste it into a new script in the Scriptable app</span></button>
        <button type="button" id="wgRenew"><b>Make a new link</b><span>The old widget file stops working</span></button>
        <button type="button" id="wgOff" class="warn"><b>Turn off widget</b><span>Deletes the private link</span></button>`;
 }
-const widgetCode = async () => {
-  const r = await fetch('widget/today-todo.jsx', {cache:'no-store'});
+const widgetCode = async (file = 'today-todo.jsx') => {
+  const r = await fetch('widget/' + file, {cache:'no-store'});
   if (!r.ok) throw new Error('missing');
   return (await r.text()).replaceAll('__KEY__', S.widgetKey);
 };
@@ -1352,6 +1353,10 @@ $('wgBody').addEventListener('click', async e => {
       document.body.appendChild(a); a.click(); a.remove();
       wgMsg('Download started. If nothing happened, use Copy widget code.', 'ok');
     } catch(err){ wgMsg('Could not make the file here. Open the calendar site and try again.', 'bad'); }
+  }
+  if (b.id === 'wgIos'){
+    try { await navigator.clipboard.writeText(await widgetCode('scriptable.js')); wgMsg('Copied. Open Scriptable, tap +, and paste.', 'ok'); }
+    catch(err){ wgMsg('Copy was blocked here. Open the calendar site in Safari and try again.', 'bad'); }
   }
   if (b.id === 'wgCopy'){
     try { await navigator.clipboard.writeText(await widgetCode()); wgMsg('Copied. Paste it into a new file named today-todo.jsx.', 'ok'); }

@@ -78,6 +78,11 @@
 - Übersicht에서 클릭 단축키를 설정하면 위젯에서 바로 체크 가능 (달력이 열려 있거나 다음에 열 때 반영)
 - 위젯은 비밀 링크로 앞으로 14일치 To-do만 읽음. 링크가 걱정되면 Make a new link로 바꾸거나 Turn off
 
+### 아이폰·아이패드 위젯 (Scriptable)
+- 화면 위 **Widget** → iPhone / iPad · Copy widget code → Scriptable 앱에서 새 스크립트에 붙여넣기 → 홈 화면에 Scriptable 위젯 추가 후 그 스크립트 선택
+- 오늘 To-do를 보여주고, 오른쪽 아래에 마지막으로 받아온 시각(Updated HH:MM) 표시
+- 보기 전용. 위젯을 누르면 달력 사이트가 열림. 새로고침 간격은 iOS가 정함
+
 ### 저장과 기타
 - 로그인하면 Firebase에 자동 저장되고, 노트북·휴대폰에서 같은 데이터가 보임
 - 각 기기에도 사본이 남음
@@ -95,6 +100,7 @@
 | `firestore.rules` | Firestore 보안 규칙 (본인만 읽기·쓰기) |
 | `manifest.webmanifest`, `*.png` | 앱 이름과 아이콘 |
 | `widget/today-todo.jsx` | Übersicht 위젯 원본 (사이트가 비밀키를 넣어서 내려줌) |
+| `widget/scriptable.js` | 아이폰·아이패드 Scriptable 위젯 원본 |
 
 ## 데이터 저장 방식
 
