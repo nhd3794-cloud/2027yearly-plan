@@ -8,7 +8,7 @@ const DOC = `https://firestore.googleapis.com/v1/projects/yearly-plan-aa95a/data
 const SITE = 'https://nhd3794-cloud.github.io/2027yearly-plan/';
 
 export const command = `curl -s --max-time 10 '${DOC}'`;
-export const refreshFrequency = 60 * 1000; // 1분마다 새로 읽기
+export const refreshFrequency = 15 * 1000; // 15초마다 새로 읽기
 export const initialState = { output: '', error: null, pending: {} };
 
 export const updateState = (event, prev) => {
@@ -57,7 +57,7 @@ export const render = (state, dispatch) => {
   const items = (r.data && r.data.days && r.data.days[T]) || [];
   let body;
   if (r.err) body = <p className="msg">{r.err}</p>;
-  else if (r.loading) body = <p className="msg">{error ? 'Offline. Will try again in a minute.' : 'Loading…'}</p>;
+  else if (r.loading) body = <p className="msg">{error ? 'Offline. Will try again shortly.' : 'Loading…'}</p>;
   else if (!items.length) body = <p className="msg">Nothing on today's list.</p>;
   else body = (
     <ul>

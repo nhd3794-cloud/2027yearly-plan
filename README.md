@@ -74,7 +74,7 @@
 
 ### 바탕화면 위젯 (Übersicht)
 - 화면 위 **Widget** → Create widget link → Download widget file → Übersicht 위젯 폴더에 `today-todo.jsx` 넣기
-- 오늘 To-do를 보여주고 1분마다 새로고침
+- 오늘 To-do를 보여주고 15초마다 새로고침
 - Übersicht에서 클릭 단축키를 설정하면 위젯에서 바로 체크 가능 (달력이 열려 있거나 다음에 열 때 반영)
 - 위젯은 비밀 링크로 앞으로 14일치 To-do만 읽음. 링크가 걱정되면 Make a new link로 바꾸거나 Turn off
 
