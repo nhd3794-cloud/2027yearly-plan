@@ -249,6 +249,15 @@ body.tdragging .bar{pointer-events:none}
 .sec h3{font-size:13px;font-weight:600;color:var(--sub);margin:0 0 4px}
 .sh h3{margin:0}
 .link{font-size:13px;color:var(--sat);padding:6px 0}
+.link.warn{color:var(--sun)}
+.phbox{padding:2px 0 10px}
+.phbox img{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:6px;cursor:zoom-in;background:var(--line)}
+.phmsg{font-size:13px;color:var(--sub);margin:2px 0 6px}
+.phmsg.bad{color:var(--sun)}
+.phv{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+.phv[hidden]{display:none}
+.phv img{max-width:100%;max-height:100%;border-radius:4px}
+.dn .pic{align-self:center;display:inline-flex;color:var(--sub)}
 .evl{list-style:none;margin:0;padding:0}
 .evl li{display:flex;align-items:center;gap:8px;min-height:34px}
 .evl input{width:17px;height:17px;accent-color:var(--ink);margin:0;flex:none;cursor:pointer}
@@ -404,7 +413,13 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
     <h3>Memo</h3>
     <textarea id="pMemo" placeholder="Notes for this day"></textarea>
   </div>
+  <div class="sec">
+    <div class="sh"><h3>Photo</h3><span id="phAct"></span></div>
+    <div class="phbox" id="phBox"></div>
+    <input type="file" id="phFile" accept="image/*" hidden>
+  </div>
 </aside>
+<div class="phv" id="phView" hidden><img id="phBig" alt="Photo"></div>
 
 <div class="ov" id="ov6">
   <div class="dlg" role="dialog" aria-labelledby="wgH">
@@ -420,7 +435,7 @@ textarea{width:100%;border:1px solid var(--line2);border-radius:4px;background:n
   <div class="dlg" role="dialog" aria-labelledby="bkH">
     <h3 id="bkH">Backup</h3>
     <div class="choice">
-      <button type="button" id="bkDown"><b>Download backup file</b><span>Everything in one .json file</span></button>
+      <button type="button" id="bkDown"><b>Download backup file</b><span>Everything in one .json file (photos stay in your account)</span></button>
       <button type="button" id="bkCopy"><b>Copy backup text</b><span>Use this if the download doesn't start</span></button>
     </div>
     <label>Restore · choose a backup file or paste its text<input type="file" id="bkFile" accept=".json,application/json"></label>
@@ -593,7 +608,7 @@ function load(){ try { const r = localStorage.getItem(KEY); if (r) { S = JSON.pa
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
 // 저장: 이 기기(localStorage)에 바로 저장하고, Firebase에 로그인돼 있으면 sync.js가 서버에도 올림
 function save(){ saveLocal(); window.YC?.onSave?.(); }
-const emptyState = () => ({sample:false, events:[], todos:{}, memos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:S?.cats || {}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[], mode:S?.mode, mgOpen:S?.mgOpen});
+const emptyState = () => ({sample:false, events:[], todos:{}, memos:{}, photos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:S?.cats || {}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[], mode:S?.mode, mgOpen:S?.mgOpen});
 // 일정 순서: 직접 바꾸기 전엔 시간 있는 것(이른 시간 순) → 추가한 순.
 // 패널에서 끌어서 바꾸면 pr(우선순위) 값이 생기고, 그때부터는 pr 순서를 따름
 const tk = e => e.time ? +e.time.slice(0,2) * 60 + +e.time.slice(3) : 1440;
@@ -619,7 +634,7 @@ function reorderDay(ids){
 }
 // 예전 버전 데이터나 다른 기기 데이터도 빠진 항목을 채워서 읽음
 function normalize(){
-  for (const [k, v] of Object.entries({events:[], todos:{}, memos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:{}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[]}))
+  for (const [k, v] of Object.entries({events:[], todos:{}, memos:{}, photos:{}, moods:{}, rtodos:[], rdone:{}, rskip:{}, order:{}, cats:{}, hidden:{}, goals:[], mgoals:{}, reviews:{}, ddays:[]}))
     if (S[k] == null) S[k] = typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v;
   // 예전 방식(일정에 D-day 체크)으로 저장된 것은 D-day 목록으로 옮김
   S.events.forEach((e, i) => { if (e.seq == null) e.seq = i + 1; });
@@ -733,7 +748,7 @@ function renderMonth(){
     h += `<div class="wrow" style="grid-template-rows:30px repeat(${L},20px) minmax(44px,auto)">`;
     days.forEach((d, i) => {
       const dt = parse(d), memo = S.memos[d], mo = moodOf(d);
-      h += `<div class="cell ${cellCls(d,dt)}${dt.getMonth()+1!==m?' out':''}" data-date="${d}" style="grid-column:${i+1}${moodStyle(d)}"><div class="dn"><b>${dt.getDate()}</b>${mo>=0?face(mo,18):''}</div>${memo?`<div class="mm">${esc(memo)}</div>`:''}</div>`;
+      h += `<div class="cell ${cellCls(d,dt)}${dt.getMonth()+1!==m?' out':''}" data-date="${d}" style="grid-column:${i+1}${moodStyle(d)}"><div class="dn"><b>${dt.getDate()}</b>${mo>=0?face(mo,18):''}${S.photos[d]?CAM:''}</div>${memo?`<div class="mm">${esc(memo)}</div>`:''}</div>`;
     });
     h += segs.map(g => barHtml(g, 1, true)).join('') + `</div>`;
     k = add(k, 7);
@@ -819,7 +834,65 @@ function renderPanel(){
   const ts = getTodos(k);
   $('pTodos').innerHTML = ts.length ? ts.map(t => todoLi(k, t)).join('') : `<li class="empty" style="padding:4px 0">No to-dos yet</li>`;
   if (document.activeElement !== $('pMemo')) $('pMemo').value = S.memos[k] || '';
+  renderPhoto();
   p.classList.add('on');
+}
+
+// 사진: 하루 한 장. 사진은 Firestore의 users/{uid}/photos/{날짜} 문서에 하나씩 따로 저장하고,
+// S.photos에는 사진이 있는 날짜만 적어둠 (월 화면 표시와 다른 기기 동기화용)
+const CAM = '<span class="pic" title="Photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></svg></span>';
+const phCache = new Map(), phFail = new Map();
+let phLoading = null, phBusy = null, phArmed = false, phMsg = {k:null, t:'', bad:false}, phLast = '';
+function renderPhoto(){
+  const k = openDay; if (!k) return;
+  const ts = S.photos[k], on = !!window.YC?.signedIn, c = phCache.get(k);
+  let act = '', body = '';
+  if (phBusy === k) body = `<p class="phmsg">Saving photo…</p>`;
+  else if (ts){
+    if (c && c.ts === ts) body = `<img src="${c.url}" alt="Photo for ${k}" id="phImg">`;
+    else if (!on) body = `<p class="phmsg">Sign in to see this photo.</p>`;
+    else if (phFail.get(k) === ts) body = `<p class="phmsg bad">Couldn't load the photo. Check your connection.</p>`;
+    else { body = `<p class="phmsg">Loading…</p>`; fetchPhoto(k); }
+    if (on) act = `<button class="link" type="button" id="phChange">Change</button>&nbsp;&nbsp;&nbsp;<button class="link${phArmed?' warn':''}" type="button" id="phDel">${phArmed?'Tap again to remove':'Remove'}</button>`;
+  } else if (on) act = `<button class="link" type="button" id="phAdd">+ Add photo</button>`;
+  else body = `<p class="phmsg">Sign in with Google to add photos.</p>`;
+  if (phMsg.k === k && phMsg.t) body += `<p class="phmsg${phMsg.bad?' bad':''}">${esc(phMsg.t)}</p>`;
+  const html = act + '\u0000' + body;
+  if (html === phLast) return;
+  phLast = html; $('phAct').innerHTML = act; $('phBox').innerHTML = body;
+}
+async function fetchPhoto(k){
+  if (phLoading === k) return;
+  phLoading = k; const ts = S.photos[k];
+  try {
+    const url = await window.YC.photoGet(k);
+    if (url) phCache.set(k, {ts, url});
+    else if (S.photos[k] === ts){ delete S.photos[k]; save(); renderGrid(); } // 사진 문서가 없으면 표시도 지움
+  } catch(e){ phFail.set(k, ts); }
+  phLoading = null;
+  if (openDay === k) renderPhoto();
+}
+// 올리기 전에 줄이기: 긴 쪽 1280px JPEG. 문서 한도(1 MiB) 안에 들어갈 때까지 화질·크기를 조금씩 낮춤
+function shrink(file){
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const W = img.naturalWidth, H = img.naturalHeight;
+      let max = 1280, q = 0.78, out = '';
+      for (let i = 0; i < 8; i++){
+        const s = Math.min(1, max / Math.max(W, H)), w = Math.round(W * s), h = Math.round(H * s);
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+        out = cv.toDataURL('image/jpeg', q);
+        if (out.length <= 900000) return res(out);
+        q -= 0.1; if (q < 0.5){ q = 0.7; max = Math.round(max * 0.8); }
+      }
+      rej(new Error('big'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')); };
+    img.src = u;
+  });
 }
 
 function render(){
@@ -828,7 +901,7 @@ function render(){
   renderPanel();
 }
 const renderGrid = () => { view.type === 'year' ? renderYear() : renderMonth(); };
-function openPanel(k){ openDay = k; render(); }
+function openPanel(k){ openDay = k; phArmed = false; phFail.clear(); render(); }
 
 // 시간 고르기: 시(없음/오전·오후 1~12시) + 분(5분 단위). 저장은 24시간 "HH:MM"
 const HOURS = [['', 'No time'], ...Array.from({length:24}, (_, h) => [pad(h), `${h < 12 ? 'AM' : 'PM'} ${h % 12 || 12}`])];
@@ -1122,6 +1195,32 @@ $('pMood').addEventListener('click', e => {
   save(); render();
 });
 $('pAddEv').addEventListener('click', () => openForm({start:openDay, end:openDay}));
+$('phAct').addEventListener('click', async e => {
+  const k = openDay; if (!k) return;
+  if (e.target.id === 'phAdd' || e.target.id === 'phChange'){ phMsg = {k:null}; $('phFile').click(); return; }
+  if (e.target.id !== 'phDel') return;
+  if (!phArmed){ phArmed = true; renderPhoto(); setTimeout(() => { if (phArmed){ phArmed = false; renderPhoto(); } }, 3000); return; }
+  phArmed = false;
+  try { await window.YC.photoDel(k); delete S.photos[k]; phCache.delete(k); save(); renderGrid(); }
+  catch(err){ phMsg = {k, t:"Couldn't remove the photo. Check your connection and try again.", bad:true}; }
+  renderPhoto();
+});
+$('phFile').addEventListener('change', async e => {
+  const f = e.target.files[0], k = openDay; e.target.value = '';
+  if (!f || !k) return;
+  phMsg = {k:null}; phBusy = k; renderPhoto();
+  try {
+    const url = await shrink(f);
+    await window.YC.photoSet(k, url);
+    const ts = Date.now(); S.photos[k] = ts; phCache.set(k, {ts, url}); save(); renderGrid();
+  } catch(err){
+    phMsg = {k, bad:true, t: err.message === 'decode' ? "This photo format can't be opened here. On a Mac, use Safari, or save the photo as JPEG first."
+      : err.message === 'big' ? "This photo is too large even after shrinking. Try another one." : "Couldn't save the photo. Check your connection and try again."};
+  }
+  phBusy = null; renderPhoto();
+});
+$('phBox').addEventListener('click', e => { if (e.target.id === 'phImg'){ $('phBig').src = e.target.src; $('phView').hidden = false; } });
+$('phView').addEventListener('click', () => { $('phView').hidden = true; $('phBig').removeAttribute('src'); });
 $('pMemo').addEventListener('input', e => {
   const v = e.target.value; if (v.trim()) S.memos[openDay] = v; else delete S.memos[openDay]; save();
 });
@@ -1213,6 +1312,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key !== 'Escape') return;
+  if (!$('phView').hidden){ $('phView').click(); return; }
   if (!$('sres').hidden){ $('sres').hidden = true; return; }
   if ($('ov6').classList.contains('on')) closeWg();
   else if ($('ov5').classList.contains('on')) $('ov5').classList.remove('on');
@@ -1381,6 +1481,8 @@ window.YC = {
       : st === 'synced' ? `<i></i>Synced <button class="lnk" type="button" id="signOut">Sign out</button>`
       : st === 'error' ? `<i></i>Sync error <button class="lnk" type="button" id="signIn">Retry</button>`
       : '';
+    if (st === 'signedout') phCache.clear();
+    renderPhoto();
   }
 };
 document.addEventListener('click', e => {

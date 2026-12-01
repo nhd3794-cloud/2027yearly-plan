@@ -85,6 +85,12 @@ async function start(){
 
   YC.deleteWidgetDoc = key => F.deleteDoc(F.doc(db, 'widgets', key)).catch(() => {});
 
+  // 사진: users/{uid}/photos/{날짜} 문서에 하루 한 장씩 (줄인 JPEG를 글자로 바꿔 저장)
+  const phRef = k => { const u = auth.currentUser; if (!u) throw new Error('signedout'); return F.doc(db, 'users', u.uid, 'photos', k); };
+  YC.photoGet = async k => { const s = await F.getDoc(phRef(k)); return s.exists() ? s.data().img : null; };
+  YC.photoSet = (k, img) => F.setDoc(phRef(k), { img, updatedAt: F.serverTimestamp() });
+  YC.photoDel = k => F.deleteDoc(phRef(k));
+
   A.onAuthStateChanged(auth, user => {
     if (unsub) unsub();
     unsub = null; ref = null; ready = false;
