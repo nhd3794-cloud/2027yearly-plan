@@ -72,6 +72,12 @@
 - **Monthly review:** 월말 회고
 - ‹ › 로 달 이동, Year view / 2027 / Esc로 돌아가기
 
+### 바탕화면 위젯 (Übersicht)
+- 화면 위 **Widget** → Create widget link → Download widget file → Übersicht 위젯 폴더에 `today-todo.jsx` 넣기
+- 오늘 To-do를 보여주고 1분마다 새로고침
+- Übersicht에서 클릭 단축키를 설정하면 위젯에서 바로 체크 가능 (달력이 열려 있거나 다음에 열 때 반영)
+- 위젯은 비밀 링크로 앞으로 14일치 To-do만 읽음. 링크가 걱정되면 Make a new link로 바꾸거나 Turn off
+
 ### 저장과 기타
 - 로그인하면 Firebase에 자동 저장되고, 노트북·휴대폰에서 같은 데이터가 보임
 - 각 기기에도 사본이 남음
@@ -88,6 +94,7 @@
 | `firebase-config.js` | Firebase 웹 앱 설정값 (`null`이면 이 기기에만 저장) |
 | `firestore.rules` | Firestore 보안 규칙 (본인만 읽기·쓰기) |
 | `manifest.webmanifest`, `*.png` | 앱 이름과 아이콘 |
+| `widget/today-todo.jsx` | Übersicht 위젯 원본 (사이트가 비밀키를 넣어서 내려줌) |
 
 ## 데이터 저장 방식
 
@@ -101,7 +108,7 @@
 1. Firebase 콘솔에서 프로젝트 만들기 (Spark 무료 요금제)
 2. Authentication > Sign-in method > Google 사용 설정
 3. Authentication > 설정 > 승인된 도메인에 GitHub Pages 주소(`<아이디>.github.io`) 추가
-4. Firestore Database 만들기 (위치 `asia-northeast3`, 프로덕션 모드) 후 `firestore.rules` 내용을 규칙 탭에 붙여넣고 게시
+4. Firestore Database 만들기 (위치 `asia-northeast3`, 프로덕션 모드) 후 `firestore.rules` 내용을 규칙 탭에 붙여넣고 게시 (규칙 파일이 바뀌면 다시 붙여넣기)
 5. 프로젝트 설정 > 웹 앱 추가 > `firebaseConfig` 값을 `firebase-config.js`에 넣기
 
 ## 배포

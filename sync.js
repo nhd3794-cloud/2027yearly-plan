@@ -1,5 +1,6 @@
 // Firebase 동기화
 // firebase-config.js에 설정값이 있으면 Google 로그인 후 Firestore의 users/{uid} 문서 하나에 전체 데이터를 저장한다.
+// 위젯 링크를 만들었으면 widgets/{비밀키} 문서에 앞으로 14일치 To-do만 따로 저장한다 (바탕화면 위젯이 읽음).
 // 설정값이 없으면 아무것도 하지 않고, 달력은 이 기기(localStorage)에만 저장된다.
 const cfg = window.FIREBASE_CONFIG;
 const YC = window.YC;
@@ -18,7 +19,9 @@ async function start(){
   const db = F.getFirestore(app);
 
   let ref = null, unsub = null, timer = null, ready = false, lastPushed = '';
+  let wKey = null, wUnsub = null;
 
+  YC.signedIn = false;
   YC.onSignIn = () => A.signInWithPopup(auth, new A.GoogleAuthProvider())
     .catch(e => YC.setSync('error', e.code || e.message));
   YC.onSignOut = () => A.signOut(auth);
@@ -37,24 +40,55 @@ async function start(){
     lastPushed = json;
     try {
       await F.setDoc(ref, { json, updatedAt: F.serverTimestamp() });
+      await pushWidget();
       if (!timer) YC.setSync('synced', auth.currentUser?.email);
     } catch (e) {
       YC.setSync('error', e.code || e.message);
     }
   }
 
+  // 위젯 문서: 앞으로 14일치 To-do + 위젯에서 누른 체크(checks)는 비움
+  async function pushWidget(){
+    const key = YC.getState().widgetKey;
+    watchWidget(key);
+    if (!key || !auth.currentUser) return;
+    await F.setDoc(F.doc(db, 'widgets', key), {
+      uid: auth.currentUser.uid,
+      json: JSON.stringify(YC.getWidgetData()),
+      checks: {},
+      updatedAt: F.serverTimestamp()
+    });
+  }
+
+  // 위젯에서 체크하면 widgets/{key}.checks 에 기록됨 → 달력 데이터에 반영하고 다시 저장
+  function watchWidget(key){
+    if (key === wKey) return;
+    if (wUnsub) wUnsub();
+    wUnsub = null; wKey = key || null;
+    if (!key) return;
+    wUnsub = F.onSnapshot(F.doc(db, 'widgets', key), snap => {
+      if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+      const checks = snap.data().checks || {};
+      if (Object.keys(checks).length) YC.applyChecks(checks);
+    }, () => {});
+  }
+
+  YC.deleteWidgetDoc = key => F.deleteDoc(F.doc(db, 'widgets', key)).catch(() => {});
+
   A.onAuthStateChanged(auth, user => {
     if (unsub) unsub();
     unsub = null; ref = null; ready = false;
-    if (!user){ YC.setSync('signedout'); return; }
+    YC.signedIn = !!user;
+    if (!user){ watchWidget(null); YC.setSync('signedout'); return; }
     ref = F.doc(db, 'users', user.uid);
     YC.setSync('loading', user.email);
+    let first = true;
     unsub = F.onSnapshot(ref, snap => {
       if (snap.metadata.hasPendingWrites) return;
       if (!snap.exists()){
         // 처음 로그인: 예시 데이터는 버리고 빈 달력으로 시작, 직접 쓰던 게 있으면 그대로 올림
         if (YC.getState().sample) YC.resetEmpty();
-        ready = true;
+        ready = true; first = false;
         push();
         return;
       }
@@ -66,6 +100,8 @@ async function start(){
       lastPushed = json;
       ready = true;
       YC.setSync('synced', user.email);
+      // 사이트를 열 때마다 위젯의 14일치를 오늘 기준으로 새로 채움
+      if (first){ first = false; pushWidget().catch(() => {}); }
     }, e => YC.setSync('error', e.code || e.message));
   });
 }
