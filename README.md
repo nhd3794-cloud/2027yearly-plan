@@ -29,3 +29,7 @@
 ## 배포
 
 GitHub 저장소 Settings > Pages > Deploy from a branch > `main` / `(root)`.
+
+## 아이콘
+
+앱 아이콘: Calendar icon by Freepik from flaticon.com
